@@ -1,0 +1,3 @@
+# Development kickoff
+
+Read README.md and docs/V8_ROADMAP.md. Work incrementally on V8, preserving v7-recovered history and Buddy's character. Start with an honest inventory and full source audit; prioritize reliability, safe permissions, dependency hygiene and tests. Use isolated temporary data and mocked providers. Never use real credentials in tests, enable automatic plugin execution or alter historical archives. Fix inherited flaws, test each change, and document unverified features. Avoid feature creep until the foundation passes. Prepare macOS qualification and a concise release checklist, but do not release automatically.

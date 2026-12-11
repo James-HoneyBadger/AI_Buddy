@@ -62,7 +62,7 @@ API_KEY = os.getenv("OPENAI_API_KEY")
 
 # ---------- Paths & config ----------
 APP_DIR       = Path.cwd()
-DATA_DIR      = APP_DIR / "buddy_data"
+DATA_DIR = Path(os.environ.get("BUDDY_DATA_DIR", str(Path.home() / "Library" / "Application Support" / "HB_Buddy")))
 CONFIG_PATH   = DATA_DIR / "config.json"
 MEMORY_PATH   = DATA_DIR / "memory.json"
 WORKSPACES_DB = DATA_DIR / "workspaces.json"
@@ -82,7 +82,7 @@ DEFAULTS = {
     "temperature": 0.6,
     "theme": "CuteDark",
     "font_size": 13,
-    "autonomy": 2,        # 0 Off, 1 Low, 2 High
+    "autonomy": 0,        # 0 Off, 1 Low, 2 High
     "typing_animation": True,
     "max_context_turns": 12,
     "sticker": "star",
@@ -349,7 +349,7 @@ class VectorMemory:
         if sentence_transformers and np is not None:
             try:
                 # lightweight model; change if you prefer
-                self._model = SentenceTransformer("all-MiniLM-L6-v2")
+                self._model = SentenceTransformer("all-MiniLM-L6-v2", local_files_only=True)
                 self.dim = self._model.get_sentence_embedding_dimension()
             except Exception:
                 self._model = None
@@ -651,41 +651,41 @@ _client=None
 
 def infer_tool_from_text(text:str):
     t=text.strip()
-    m=re.search(r"\\b(timer|remind me)\\s+(?:for|in)?\\s*(\\d+)\\s*(s|sec|secs|second|seconds|m|min|mins|minute|minutes)?\\b", t, re.I)
+    m=re.search(r"\b(timer|remind me)\s+(?:for|in)?\s*(\d+)\s*(s|sec|secs|second|seconds|m|min|mins|minute|minutes)?\b", t, re.I)
     if m:
         n=int(m.group(2)); unit=(m.group(3) or "s").lower()
         if unit.startswith("m"): n*=60
         return ("timer.start", {"seconds": n, "label":"timer"})
-    mc=re.search(r"\\bcalc\\s+(.+)$", t, re.I) or re.search(r"\\bwhat(?:'s| is) ([\\d\\.\\+\\-\\*/\\(\\)\\^% ]+)$", t, re.I)
+    mc=re.search(r"\bcalc\s+(.+)$", t, re.I) or re.search(r"\bwhat(?:'s| is) ([\d\.\+\-\*/\(\)\^% ]+)$", t, re.I)
     if mc: return ("calc.eval", {"expr": mc.group(1).replace("^","**")})
-    m=re.search(r"\\b(todo|add to(?: my)? todo|remember to)\\s*[:\\- ]\\s*(.+)$", t, re.I)
+    m=re.search(r"\b(todo|add to(?: my)? todo|remember to)\s*[:\- ]\s*(.+)$", t, re.I)
     if m: return ("todo.add", {"text": m.group(2)})
-    m=re.search(r"\\b(note|note this|remember this)\\s*[:\\- ]\\s*(.+)$", t, re.I)
+    m=re.search(r"\b(note|note this|remember this)\s*[:\- ]\s*(.+)$", t, re.I)
     if m: return ("note.append", {"text": m.group(2)})
-    m=re.search(r"(https?://[^\\s]+)", t, re.I)
+    m=re.search(r"(https?://[^\s]+)", t, re.I)
     if m and any(k in t.lower() for k in ("open","research","show me","visit","preview")):
         return ("web.preview" if "preview" in t.lower() else "browser.open", {"url": m.group(1)})
-    m=re.search(r"\\bopen\\s+([a-z0-9\\.\\-]+\\.[a-z]{2,})(?:\\S*)", t, re.I)
+    m=re.search(r"\bopen\s+([a-z0-9\.\-]+\.[a-z]{2,})(?:\S*)", t, re.I)
     if m: return ("browser.open", {"url": "https://"+m.group(1)})
-    m=re.search(r"\\b(summary|summarize)\\s+(.+)", t, re.I)
+    m=re.search(r"\b(summary|summarize)\s+(.+)", t, re.I)
     if m: return ("file.summarize", {"path": m.group(2).strip()})
-    m=re.search(r"\\bdice\\b", t, re.I)
+    m=re.search(r"\bdice\b", t, re.I)
     if m: return ("dice.roll", {})
-    m=re.search(r"\\brps\\s+(rock|paper|scissors)\\b", t, re.I)
+    m=re.search(r"\brps\s+(rock|paper|scissors)\b", t, re.I)
     if m: return ("rps.play", {"you": m.group(1).lower()})
-    m=re.search(r"\\btrivia\\b\\s*(.*)$", t, re.I)
+    m=re.search(r"\btrivia\b\s*(.*)$", t, re.I)
     if m:
         ans=m.group(1).strip()
         return ("trivia" if not ans else "trivia.check", {"ans": ans})
-    m=re.search(r"\\bguess\\s+(\\d+)\\b", t, re.I)
+    m=re.search(r"\bguess\s+(\d+)\b", t, re.I)
     if m: return ("guess", {"n": m.group(1)})
-    m=re.search(r"\\b(sys|system)\\s+stats\\b", t, re.I)
+    m=re.search(r"\b(sys|system)\s+stats\b", t, re.I)
     if m: return ("system.stats", {})
-    m=re.search(r"\\bweather\\s*(.*)$", t, re.I)
+    m=re.search(r"\bweather\s*(.*)$", t, re.I)
     if m: return ("weather.now", {"place": m.group(1)})
-    m=re.search(r"\\b(semantic|vector)\\s+search\\s*:(.+)$", t, re.I)
+    m=re.search(r"\b(semantic|vector)\s+search\s*:(.+)$", t, re.I)
     if m: return ("mem.search", {"q": m.group(2).strip()})
-    m=re.search(r"\\b(ocr|screenshot)\\b", t, re.I)
+    m=re.search(r"\b(ocr|screenshot)\b", t, re.I)
     if m: return ("shot.ocr", {})
     return None
 
@@ -732,13 +732,16 @@ class MusicVisualizer:
 class BuddyApp(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("Buddy — EMO-style v7.0")
+        self.title("Buddy — V8 Engine (8.0.0-dev)")
         self.geometry("1380x940")
         self.minsize(1100,720)
 
         # state
         self.mem = load_json(MEMORY_PATH, {"profile": {}, "conversations": []})
         self.configs = load_json(CONFIG_PATH, DEFAULTS.copy())
+        self.configs.setdefault("provider", "offline")
+        self.configs.setdefault("ollama_model", "")
+        self._reply_pending = False
         self.workspaces = init_workspaces(); self.workspace = self.workspaces.get("current","General")
         self.jobs = init_jobs()
         self.emo = Emotion()
@@ -781,7 +784,7 @@ class BuddyApp(tk.Tk):
         self._later(5000,  self._watched_folder_tick)
 
         self._init_tts()
-        self._load_plugins()
+        self._load_plugins()  # Disabled until trust controls are implemented
         self._init_tray()
         self._init_hotkey()
 
@@ -801,7 +804,7 @@ class BuddyApp(tk.Tk):
         self.face=RoboFace(hdr, size=int(self.configs.get("face_size",220)), skin=self.configs.get("face_skin","Default")); self.face.pack(side="left")
         self.face.bind("<<PetFace>>", lambda e: self._pet_face())
         title=ttk.Label(hdr, text="Buddy", font=("Segoe UI", 24, "bold"))
-        subtitle=ttk.Label(hdr, text="EMO-style pocket assistant — v7.0", font=("Segoe UI", 11))
+        subtitle=ttk.Label(hdr, text="EMO-style pocket assistant — V8 Engine", font=("Segoe UI", 11))
         title.pack(side="left", padx=(10,6)); subtitle.pack(side="left", padx=(0,10))
 
         right_hdr=ttk.Frame(hdr); right_hdr.pack(side="right")
@@ -889,6 +892,11 @@ class BuddyApp(tk.Tk):
         self.sys_var=tk.StringVar(value="psutil not installed" if not psutil else "Loading…")
         ttk.Label(tab_sys, textvariable=self.sys_var).pack(anchor="w", padx=6, pady=6)
 
+        # Mood history tab
+        tab_mood=ttk.Frame(nb, style="Card.TFrame"); nb.add(tab_mood, text="Mood")
+        self.mood_canvas=tk.Canvas(tab_mood, height=160, highlightthickness=0)
+        self.mood_canvas.pack(fill="both", expand=True, padx=6, pady=6)
+
         # Weather tab
         tab_w=ttk.Frame(nb, style="Card.TFrame"); nb.add(tab_w, text="Weather")
         self.weather_var=tk.StringVar(value="(enable requests for weather)")
@@ -970,55 +978,39 @@ class BuddyApp(tk.Tk):
     def _quickfill(self, text): self.entry.delete(0,tk.END); self.entry.insert(0,text); self.entry.focus_set()
 
     def _on_send(self, event=None):
+        from buddy_engine import reply, is_external_tool
         msg=self.entry.get().strip()
-        if not msg: return
+        if not msg or self._reply_pending: return
         self.entry.delete(0,tk.END)
         self._chat_add("You", msg, tag="you")
         self.emo.from_text(msg); self.face.set_mood(self.emo.face())
-        tool = infer_tool_from_text(msg)
+        tool=infer_tool_from_text(msg)
         if tool:
-            name, args = tool if isinstance(tool, tuple) else (tool, {})
-            out=self.actions.dispatch(name, args)
-            self._chat_add("Buddy", out, tag="buddy"); return
-        reply=self._fallback_reply(msg)
-        self._chat_add("Buddy", reply, tag="buddy")
+            name,args=tool
+            if is_external_tool(name) and not messagebox.askyesno("Confirm action", f"Allow {name} for this request?"):
+                self._chat_add("Buddy", "Action cancelled.", tag="buddy"); return
+            self._chat_add("Buddy", self.actions.dispatch(name,args), tag="buddy"); return
+        config=dict(self.configs)
+        if config.get("provider","offline")=="offline":
+            self._chat_add("Buddy", self._fallback_reply(msg), tag="buddy"); return
+        self._reply_pending=True
+        self.status_var.set("Thinking...")
+        history=list(self.history)
+        prompt=self.system_prompt + f"Current mood: {self.emo.face()}."
+        def worker():
+            try: result=reply(config,prompt,history)
+            except Exception as exc: result=f"Model request failed ({type(exc).__name__}). Check provider settings."
+            self.msg_queue.put(("model_reply",result))
+        threading.Thread(target=worker,daemon=True).start()
 
     def _fallback_reply(self, msg):
-        if API_KEY and OpenAI:
-            try:
-                global _client
-                if _client is None: _client = build_client(self.configs.get("base_url",""))
-                sys_prompt = self.system_prompt + f"Current mood: {self.emo.face()}."
-                messages = [{"role":"system","content":sys_prompt}]
-                for who,txt in self.history[-self.configs.get("max_context_turns",12):]:
-                    messages.append({"role":"user" if who=="You" else "assistant", "content":txt})
-                messages.append({"role":"user","content":msg})
-                resp=_client.chat.completions.create(
-                    model=self.configs.get("model","gpt-4o-mini"),
-                    temperature=float(self.configs.get("temperature",0.6)),
-                    messages=messages,
-                )
-                text=resp.choices[0].message.content.strip()
-                self._maybe_autonomy(text)
-                self.history.append(("Buddy", text))
-                VECTOR.add(f"chat: {msg}\\n{text}")
-                return text
-            except Exception as e:
-                return f"(LLM failed: {e})"
         if "help" in msg.lower():
-            return "I can take notes, todos, timers, OCR, show weather/system stats, play trivia/guess, semantic-search notes, install plugins, watch a folder, and preview web pages."
-        if self.configs.get("autonomy",2)>=2:
-            if re.search(r"\\b(note|remember)\\b", msg, re.I) and len(msg.split())>2:
-                m=re.sub(r"^\\s*(note|remember)\\s*[:\\- ]?","",msg,flags=re.I).strip()
-                if m: self.actions.note_append(m); return "Noted! ✍️"
-        return random.choice(["Got it!", "Okay, working on it.", "Neat. Want me to add that to notes or todos?"])
+            return "Try: note: text, todo: task, timer 30 seconds, calc 2+2, or choose an AI provider in Settings."
+        return "I'm here! Offline mode is active. I can still manage notes, tasks and timers."
 
     def _maybe_autonomy(self, text):
-        if self.configs.get("autonomy",2) >= AUTONOMY_HIGH:
-            urls=re.findall(r"(https?://[^\\s]+)", text)
-            if len(urls)==1:
-                try: webbrowser.open(urls[0])
-                except Exception: pass
+        # Model output is never permission to act.
+        return None
 
     def _chat_add(self, who, text, tag=""):
         self.history.append((who, text))
@@ -1185,7 +1177,9 @@ class BuddyApp(tk.Tk):
         except Exception: pass
 
     def _mood_plot_tick(self):
-        c=self.mood_canvas; c.delete("all")
+        c=getattr(self,"mood_canvas",None)
+        if c is None: return
+        c.delete("all")
         if not self._mood_hist:
             self._later(1000, self._mood_plot_tick); return
         w=int(c.winfo_width() or 600); h=int(c.winfo_height() or 160)
@@ -1203,7 +1197,7 @@ class BuddyApp(tk.Tk):
     def _boot(self):
         self.face.set_sticker(self.configs.get("sticker","star"))
         self.status_var.set("Ready")
-        self.append_chat("Buddy", "Hi! I’m Buddy v7.0. New: memory inspector, mini mode, skins, watched-folder indexing, and more.")
+        self.append_chat("Buddy", "Hi! I'm Buddy, V8 Engine. Offline by default. Choose a model provider in Settings when ready.")
 
     # ---------- timers ----------
     def start_timer(self, seconds, label="timer"):
@@ -1225,10 +1219,13 @@ class BuddyApp(tk.Tk):
         try:
             while True:
                 m=self.msg_queue.get_nowait()
-                self.append_chat("Buddy", m)
-        except queue.Empty:
-            pass
-        self._later(120, self._poll)
+                if isinstance(m,tuple) and len(m)==2 and m[0]=="model_reply":
+                    self._reply_pending=False
+                    self.status_var.set("Ready")
+                    self._chat_add("Buddy",m[1],tag="buddy")
+                else: self.append_chat("Buddy",m)
+        except queue.Empty: pass
+        self._later(120,self._poll)
 
     def _idle_beep(self):
         if random.random()<0.25:
@@ -1249,7 +1246,7 @@ class BuddyApp(tk.Tk):
                         self.append_chat("Buddy","I see a link in your clipboard — say ‘preview <url>’ to see it here.")
         except Exception:
             pass
-        self._later(1500, self._clip_tick)
+        pass  # Automatic monitoring disabled in V8
 
     def _jobs_tick(self):
         self._later(2500, self._jobs_tick)
@@ -1328,7 +1325,7 @@ class BuddyApp(tk.Tk):
         PaletteDialog(self)
 
     def _footer_text(self):
-        return f"Model: {self.configs.get('model')} • Autonomy: {self.configs.get('autonomy')} • Theme: {self.configs.get('theme')} • Skin: {self.configs.get('face_skin')}"
+        return f"Provider: {self.configs.get('provider','offline')} • Theme: {self.configs.get('theme')} • Skin: {self.configs.get('face_skin')}"
 
     def _apply_sticker(self):
         self.face.set_sticker(self.sticker_var.get())
@@ -1347,44 +1344,16 @@ class BuddyApp(tk.Tk):
         return out["text"]
 
     def _load_plugins(self):
-        self._tools.clear(); self.plugins_list.delete(0, tk.END)
-        for f in PLUGINS_DIR.glob("*.py"):
-            try:
-                spec = importlib.util.spec_from_file_location(f.stem, f)
-                mod = importlib.util.module_from_spec(spec)
-                if spec and spec.loader:
-                    spec.loader.exec_module(mod)  # type: ignore
-                    reg = getattr(mod, "register", None)
-                    if callable(reg):
-                        reg(self._tools)
-                        self.plugins_list.insert(tk.END, f.name)
-            except Exception as e:
-                self.append_chat("Buddy", f"[plugin {f.name}] load error: {e}")
+        self._tools.clear()
+        self.plugins_list.delete(0, tk.END)
+        self.plugins_list.insert(tk.END, "Execution disabled pending plugin review")
 
     def _open_plugins_dir(self):
         try: webbrowser.open(PLUGINS_DIR.as_uri())
         except Exception as e: messagebox.showinfo("Plugins", f"Folder: {PLUGINS_DIR}\\n{e}")
 
     def _install_plugin_dialog(self):
-        choice = simpledialog.askstring("Install Plugin", "Paste a plugin URL, or leave blank to choose a local .py file")
-        if choice and requests:
-            try:
-                r=requests.get(choice, timeout=10); r.raise_for_status()
-                name = re.sub(r"\\W+","_", Path(choice).stem) + ".py"
-                (PLUGINS_DIR/name).write_text(r.text, encoding="utf-8")
-                self.append_chat("Buddy", f"Plugin installed from URL: {name}")
-                self._load_plugins(); return
-            except Exception as e:
-                messagebox.showerror("Install failed", str(e))
-                return
-        path=filedialog.askopenfilename(title="Select plugin", filetypes=[("Python","*.py")])
-        if not path: return
-        try:
-            dest = PLUGINS_DIR / Path(path).name
-            dest.write_text(Path(path).read_text(encoding="utf-8"), encoding="utf-8")
-            self.append_chat("Buddy", f"Plugin installed: {dest.name}"); self._load_plugins()
-        except Exception as e:
-            messagebox.showerror("Install failed", str(e))
+        messagebox.showinfo("Plugins", "Plugin installation is disabled in this development build.")
 
     # ---------- Profiles ----------
     def _profiles_save(self):
@@ -1436,7 +1405,10 @@ class BuddyApp(tk.Tk):
         ttk.Button(col, text="Close", command=win.destroy).pack(anchor="w", pady=(6,0))
 
     # ---------- Misc helpers ----------
-    def _new_chat(self): self.chat.configure(state="normal"); self.chat.delete("1.0","end"); self.chat.configure(state="disabled")
+    def _new_chat(self):
+        if self._reply_pending: return
+        self.history.clear()
+        self.chat.configure(state="normal"); self.chat.delete("1.0","end"); self.chat.configure(state="disabled")
     def _save_settings(self): save_json(CONFIG_PATH, self.configs); messagebox.showinfo("Settings","Saved.")
     def _tool_run(self, tool, args): out=self.actions.dispatch(tool, args or {}); self.append_chat("Buddy", out)
     def _prompt(self, title): return simpledialog.askstring("Input", title) or ""
@@ -1564,7 +1536,7 @@ class ThemeEditor(tk.Toplevel):
 
 class SettingsDialog(tk.Toplevel):
     def __init__(self, app: BuddyApp):
-        super().__init__(app); self.app=app; self.title("Settings"); self.geometry("460x360"); self.resizable(False,False)
+        super().__init__(app); self.app=app; self.title("Settings"); self.geometry("480x420"); self.resizable(False,False)
         frm=ttk.Frame(self); frm.pack(fill="both", expand=True, padx=12, pady=12)
         ttk.Label(frm, text="Model").grid(row=0,column=0, sticky="w")
         self.model=tk.StringVar(value=app.configs.get("model")); ttk.Entry(frm, textvariable=self.model).grid(row=0,column=1, sticky="ew")
@@ -1578,7 +1550,13 @@ class SettingsDialog(tk.Toplevel):
         self.typing=tk.BooleanVar(value=app.configs.get("typing_animation",True)); ttk.Checkbutton(frm, variable=self.typing).grid(row=4,column=1, sticky="w")
         ttk.Label(frm, text="Max context turns").grid(row=5,column=0, sticky="w")
         self.ct=tk.IntVar(value=app.configs.get("max_context_turns",12)); ttk.Spinbox(frm, from_=4,to=32,textvariable=self.ct).grid(row=5,column=1, sticky="w")
-        btns=ttk.Frame(frm); btns.grid(row=6,column=0,columnspan=2, pady=(12,0))
+        ttk.Label(frm,text="AI provider").grid(row=6,column=0,sticky="w")
+        self.provider=tk.StringVar(value=app.configs.get("provider","offline"))
+        ttk.Combobox(frm,textvariable=self.provider,values=("offline","ollama","openai"),state="readonly").grid(row=6,column=1,sticky="ew")
+        ttk.Label(frm,text="Ollama model").grid(row=7,column=0,sticky="w")
+        self.local_model=tk.StringVar(value=app.configs.get("ollama_model",""))
+        ttk.Entry(frm,textvariable=self.local_model).grid(row=7,column=1,sticky="ew")
+        btns=ttk.Frame(frm); btns.grid(row=8,column=0,columnspan=2, pady=(12,0))
         ttk.Button(btns, text="Save", command=self._save).pack(side="left", padx=6)
         ttk.Button(btns, text="Close", command=self.destroy).pack(side="left", padx=6)
         frm.columnconfigure(1, weight=1)
@@ -1586,6 +1564,7 @@ class SettingsDialog(tk.Toplevel):
     def _save(self):
         c=self.app.configs
         c["model"]=self.model.get(); c["base_url"]=self.base.get()
+        c["provider"]=self.provider.get(); c["ollama_model"]=self.local_model.get()
         c["temperature"]=float(self.temp.get()); c["autonomy"]=int(self.auto.get())
         c["typing_animation"]=bool(self.typing.get()); c["max_context_turns"]=int(self.ct.get())
         save_json(CONFIG_PATH, c); self.app.footer_var.set(self.app._footer_text()); messagebox.showinfo("Settings","Saved.")
